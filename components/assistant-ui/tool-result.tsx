@@ -1,39 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle, XCircle, Clock, Edit, Search, Wand2, Sparkles, Loader2 } from 'lucide-react';
+import { CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AssistantSlidePreview } from '@/components/assistant-ui/assistant-slide-preview';
 import { useMyRuntime } from '@/app/docs/[id]/MyRuntimeProvider';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getThemeById, applyAndPersistTheme } from '@/lib/themes';
+import { getUserFriendlyToolName, getToolIcon, GlassContainer } from './shared';
 
-// Convert technical tool names to user-friendly descriptions
-const getUserFriendlyToolName = (toolName: string): string => {
-  const toolNameMap: Record<string, string> = {
-    'updateSlideImage': 'Updating Slide Image',
-    'applyTheme': 'Applying Theme',
-    'changeSlideTemplate': 'Changing Slide Template',
-    'createSlide': 'Creating Slide',
-    'createSlideWithAI': 'Creating AI-Generated Slide',
-    'deleteSlide': 'Deleting Slide',
-    'duplicateSlide': 'Duplicating Slide',
-    'moveSlide': 'Moving Slide',
-    'getSlideContent': 'Viewing Slide Content',
-    'updateSlideContent': 'Updating Slide Content',
-    'getSlideIdByNumber': 'Getting Slide Content',
-    'getSlideById': 'Retrieving Slide',
-    'getAllSlides': 'Getting All Slides',
-    'getOutline': 'Retrieving Outline',
-    'generateImage': 'Generating Image',
-  };
-  
-  return toolNameMap[toolName] || toolName;
-};
 
 interface ToolCallResult {
   toolName: string;
@@ -43,41 +21,33 @@ interface ToolCallResult {
 
 interface ToolResultProps {
   toolCall: ToolCallResult;
-  onApprove?: (toolCall: ToolCallResult) => void;
-  onReject?: (toolCall: ToolCallResult) => void;
+  onApprove?: (toolCall: ToolCallResult, successMessage?: string) => void;
+  onReject?: (toolCall: ToolCallResult, failureMessage?: string) => void;
+  onResult?: (toolCall: ToolCallResult) => void;
 }
 
-const getToolIcon = (toolName: string) => {
-  switch (toolName) {
-    case 'updateSlideImage':
-    case 'generateImage':
-      return <Sparkles className="w-4 h-4" />;
-    case 'applyTheme':
-    case 'changeSlideTemplate':
-    case 'updateSlideContent':
-    case 'createSlide':
-    case 'duplicateSlide':
-    case 'moveSlide':
-    case 'deleteSlide':
-      return <Wand2 className="w-4 h-4" />;
-    case 'getSlideContent':
-    case 'getSlideIdByNumber':
-      return <Search className="w-4 h-4" />;
-    default:
-      return <Clock className="w-4 h-4" />;
-  }
-};
 
 
-
-export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
+export function ToolResult({ toolCall, onApprove, onReject, onResult }: ToolResultProps) {
   const [status, setStatus] = useState<'pending' | 'approved' | 'rejected'>('pending');
   const slideManager = useMyRuntime();
   const { setTheme } = useTheme();
   const params = useParams();
   const documentId = params.id as string;
+
+  // Debug logging
+  console.log('ToolResult render - status:', status, 'toolCall:', toolCall.toolName);
+
+  // Force re-render when status changes
+  useEffect(() => {
+    console.log('Status changed to:', status);
+  }, [status]);
+  
+  // Remove the automatic onResult call - only call it when user actually approves/rejects
   
   const handleApprove = async () => {
+    console.log('handleApprove called!');
+    // Set status to approved immediately for visual feedback
     setStatus('approved');
     
     const { toolName, result } = toolCall;
@@ -120,15 +90,24 @@ export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
     } catch (e) {
       console.error(`Failed to apply ${toolName} on client`, e);
       setStatus('rejected'); // Revert status on failure
+      // Pass failure message to parent
+      const failureMessage = toolCall.result?.failureResponse || `Failed to apply ${getUserFriendlyToolName(toolName)}. Please try again.`;
+      onApprove?.(toolCall, failureMessage);
+      return;
     }
 
-    // Commenting out server-side callback for testing UI-only updates
-    // onApprove?.(toolCall);
+    // Update local status to approved
+    setStatus('approved');
+    
+    // Pass success message to parent
+    const successMessage = toolCall.result?.successResponse || ` ${getUserFriendlyToolName(toolName)} applied successfully!`;
+    onApprove?.(toolCall, successMessage);
   };
   
   const handleReject = () => {
     setStatus('rejected');
-    onReject?.(toolCall);
+    const failureMessage = toolCall.result?.failureResponse || ` ${getUserFriendlyToolName(toolCall.toolName)} was rejected.`;
+    onReject?.(toolCall, failureMessage);
   };
 
   const isUpdateSlideContent = toolCall.toolName === 'updateSlideContent';
@@ -136,33 +115,35 @@ export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
   const requiresApproval = toolCall.result?.requiresApproval;
   
   return (
-    <Card className="my-4 bg-white/10 border border-white/20 rounded-lg backdrop-blur shadow-lg">
-      <CardHeader className="pb-3">
+    <div className="my-4">
+      <div className="bg-white/85 backdrop-blur-2xl border border-white/50 rounded-xl p-0 overflow-hidden shadow-2xl relative">
+        <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-white/30 rounded-xl"></div>
+        <div className="relative z-10">
+      <div className="p-4 pb-3">
         <div className="flex items-center gap-3">
           {getToolIcon(toolCall.toolName)}
           <div className="flex-1">
-            <CardTitle className="text-base font-medium">
+            <div className="text-base font-medium">
               {getUserFriendlyToolName(toolCall.toolName)}
-            </CardTitle>
+            </div>
           </div>
-          <Badge 
-            variant={
-              status === 'approved' ? 'default' : 
-              status === 'rejected' ? 'destructive' : 
-              toolCall.result ? 'default' :
-              'secondary'
-            }
-            className="gap-1"
-          >
-            {status === 'pending' && !toolCall.result && <Loader2 className="w-3 h-3 animate-spin" />}
-            {status === 'pending' && toolCall.result && <CheckCircle className="w-3 h-3" />}
-            {status === 'approved' && <CheckCircle className="w-3 h-3" />}
-            {status === 'rejected' && <XCircle className="w-3 h-3" />}
-          </Badge>
+                           <Badge
+                   variant={
+                     status === 'approved' ? 'default' :
+                     status === 'rejected' ? 'destructive' :
+                     toolCall.result ? 'default' :
+                     'secondary'
+                   }
+                   className={`gap-1 ${status === 'approved' ? 'bg-green-100 text-green-800 border-green-200' : ''}`}
+                 >
+                   {status === 'pending' && !toolCall.result && <Loader2 className="w-3 h-3 animate-spin" />}
+                   {status === 'pending' && toolCall.result && <CheckCircle className="w-3 h-3" />}
+                   {status === 'approved' && <CheckCircle className="w-3 h-3" />}
+                   {status === 'rejected' && <XCircle className="w-3 h-3" />}
+                 </Badge>
         </div>
-      </CardHeader>
-      
-      <CardContent>
+      </div>
+      <div className="px-4 pb-4">
         <div className="space-y-3">
           {/* For slide content viewing */}
           {isGetSlideContent && toolCall.result?.success && (
@@ -201,38 +182,47 @@ export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
             <p className="text-sm">Change template for slide <code className='text-xs bg-gray-200 p-1 rounded'>{toolCall.result.slideId}</code> to <strong>{toolCall.result.newTemplateType}</strong>?</p>
           )}
           {/* Action Buttons */}
-          {status === 'pending' && requiresApproval && (
+          {requiresApproval && (
             <div className="flex gap-2 pt-2">
-              <Button 
-                onClick={handleApprove}
-                size="sm"
-                className="bg-green-600 hover:bg-green-700"
-              >
-                <CheckCircle className="w-4 h-4 mr-1" />
-                Apply Changes
-              </Button>
+                                   <Button
+                       onClick={() => {
+                         console.log('Button clicked!');
+                         setStatus('approved');
+                       }}
+                       size="sm"
+                       className={status === 'approved' ? 'bg-green-800 text-white' : 'bg-green-600 hover:bg-green-700'}
+                       disabled={status !== 'pending'}
+                     >
+                       <CheckCircle className="w-4 h-4 mr-1" />
+                       {status === 'pending' ? 'Apply Changes' : 'Applied!'}
+                     </Button>
               <Button 
                 onClick={handleReject}
                 variant="outline"
                 size="sm"
+                disabled={status !== 'pending'}
               >
                 <XCircle className="w-4 h-4 mr-1" />
                 Reject
               </Button>
             </div>
           )}
-          {status === 'approved' && (
-            <div className="text-sm text-green-600 font-medium">
-              ✅ Changes applied to slide
-            </div>
-          )}
-          {status === 'rejected' && (
-            <div className="text-sm text-red-600 font-medium">
-              ❌ Changes rejected
-            </div>
-          )}
+                           {status === 'approved' && (
+                   <div className="text-sm text-green-600 font-medium flex items-center gap-2">
+                     <CheckCircle className="w-4 h-4" />
+                     Changes applied to slide
+                   </div>
+                 )}
+                 {status === 'rejected' && (
+                   <div className="text-sm text-red-600 font-medium flex items-center gap-2">
+                     <XCircle className="w-4 h-4" />
+                     Changes rejected
+                   </div>
+                 )}
         </div>
-      </CardContent>
-    </Card>
+              </div>
+        </div>
+      </div>
+    </div>
   );
 }

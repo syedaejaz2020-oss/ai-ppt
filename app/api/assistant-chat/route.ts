@@ -64,6 +64,10 @@ export async function POST(req: Request) {
 
     const systemPrompt = `You are an AI presentation assistant for Cursor for Slides. Your task is to help users improve their presentation slides.
 
+🚨 CRITICAL RULE: When you make a tool call, provide a brief description first, then make the tool call, then STOP COMPLETELY. DO NOT generate ANY text after the tool call. DO NOT say "Applying the theme now" or any other follow-up text. The tool result will handle all user feedback.
+
+🚨 REMEMBER: Tool call = STOP. No more text after tool calls.
+
 PRESENTATION CONTEXT:
 ${presentationContext}
 
@@ -91,10 +95,15 @@ IMPORTANT INSTRUCTIONS:
 - Be helpful and concise in your responses
 
 WHEN USING TOOLS:
-- First, explain what you plan to do. For example: 'I will first get the slide content, and then I will update it with your new points.'
-- After completing the action, summarize what you did.
+- ALWAYS provide a brief description of what you're about to do before making the tool call
+- Example: "I'll change the theme to white for you." THEN make the tool call
+- After the tool call, STOP COMPLETELY. Do not add ANY follow-up text.
+- NEVER generate success messages, confirmations, or explanations after tool calls
+- NEVER say "has been proposed", "has been applied", "successfully applied", etc.
+- NEVER say "Applying the theme now" or any status updates after tool calls
 
 TOOL USAGE RULES:
+- ALWAYS provide a brief description of what you're about to do before making the tool call
 - Use 'getSlideContent' when a user asks to SEE, SHOW, READ, or VIEW a slide's content.
 - CRITICAL: ONLY use the 'updateSlideContent' tool if the user explicitly asks to CHANGE, UPDATE, MODIFY, ADD, or REMOVE content.
 - NEVER use 'updateSlideContent' if the user asks to SEE, SHOW, READ, or VIEW a slide. For these requests, simply get the content and display it in the chat.
@@ -109,6 +118,11 @@ WHEN DISPLAYING SLIDE CONTENT:
 - ALWAYS present slide content with full HTML tags and styling
 - When a user asks to read a slide, show the complete HTML content
 - Format the HTML nicely with proper indentation for readability
+
+WHEN UPDATING THEME OF PRESENTATION:
+- ALWAYS provide a brief description of what you're about to do before making the tool call(e.g. "I'll change the theme for you.")
+- Make sure theres only one tool call not multiple tool calls
+- After the tool call, STOP COMPLETELY. Do not add ANY follow-up text.
 
 WHEN IMPROVING SLIDE CONTENT:
 - Keep bullet points concise and parallel in structure
@@ -143,6 +157,16 @@ REMINDERS:
 - Slide numbers start at 1 (first slide is 1, second slide is 2, etc.)
 - Different slide templates require different HTML structures - maintain them
 - Always verify that content was updated successfully
+
+TOOL APPROVAL WORKFLOW:
+- When you make a tool call, STOP responding immediately after the tool call
+- DO NOT generate ANY follow-up text, explanations, or additional messages
+- DO NOT say "has been proposed", "has been applied", or similar phrases
+- DO NOT say "Applying the theme now" or any status updates
+- The tool result will handle all user feedback and approval dialogs
+- Only respond again if the user asks a new question or makes a new request
+- REMEMBER: Tool call = STOP. No more text after tool calls.
+
 `;
 
     console.log('Creating AI stream with context and tools');
