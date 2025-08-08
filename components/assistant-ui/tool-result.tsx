@@ -45,6 +45,7 @@ interface ToolResultProps {
   toolCall: ToolCallResult;
   onApprove?: (toolCall: ToolCallResult) => void;
   onReject?: (toolCall: ToolCallResult) => void;
+  onUserDecision?: (toolCall: ToolCallResult, decision: 'approved' | 'rejected') => void;
 }
 
 const getToolIcon = (toolName: string) => {
@@ -70,7 +71,7 @@ const getToolIcon = (toolName: string) => {
 
 
 
-export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
+export function ToolResult({ toolCall, onApprove, onReject, onUserDecision }: ToolResultProps) {
   const [status, setStatus] = useState<'pending' | 'approved' | 'rejected'>('pending');
   const slideManager = useMyRuntime();
   const { setTheme } = useTheme();
@@ -122,12 +123,16 @@ export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
       setStatus('rejected'); // Revert status on failure
     }
 
-    // Commenting out server-side callback for testing UI-only updates
-    // onApprove?.(toolCall);
+    // Notify parent component about user's decision
+    onUserDecision?.(toolCall, 'approved');
+    onApprove?.(toolCall);
   };
   
   const handleReject = () => {
     setStatus('rejected');
+    
+    // Notify parent component about user's decision
+    onUserDecision?.(toolCall, 'rejected');
     onReject?.(toolCall);
   };
 
@@ -136,7 +141,7 @@ export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
   const requiresApproval = toolCall.result?.requiresApproval;
   
   return (
-    <Card className="my-4 bg-white/10 border border-white/20 rounded-lg backdrop-blur shadow-lg">
+    <Card className="sticky bottom-0 bg-white/20 backdrop-blur-md border border-white/30 rounded-lg shadow-lg z-50">
       <CardHeader className="pb-3">
         <div className="flex items-center gap-3">
           {getToolIcon(toolCall.toolName)}
@@ -222,12 +227,12 @@ export function ToolResult({ toolCall, onApprove, onReject }: ToolResultProps) {
             </div>
           )}
           {status === 'approved' && (
-            <div className="text-sm text-green-600 font-medium">
+            <div className="text-sm text-green-400 font-medium">
               ✅ Changes applied to slide
             </div>
           )}
           {status === 'rejected' && (
-            <div className="text-sm text-red-600 font-medium">
+            <div className="text-sm text-red-400 font-medium">
               ❌ Changes rejected
             </div>
           )}

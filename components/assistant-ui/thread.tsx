@@ -6,6 +6,7 @@ import {
   ComposerPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
+  useThread,
 } from "@assistant-ui/react";
 import type { FC } from "react";
 import {
@@ -17,8 +18,10 @@ import {
   PencilIcon,
   RefreshCwIcon,
   SendHorizontalIcon,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { MarkdownText } from "@/components/assistant-ui/markdown-text";
@@ -28,14 +31,61 @@ import { AvatarFallback } from "@radix-ui/react-avatar";
 import { ToolResult } from "@/components/assistant-ui/tool-result";
 
 export const Thread: FC = () => {
+  const thread = useThread();
+  const pendingToolCallRef = useRef<any>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to bottom when new messages are added
+  useEffect(() => {
+    const scrollToBottom = () => {
+      if (viewportRef.current) {
+        viewportRef.current.scrollTop = viewportRef.current.scrollHeight;
+      }
+    };
+
+    // Scroll immediately
+    scrollToBottom();
+    
+    // Also scroll after a short delay to handle async content loading
+    const timeoutId = setTimeout(scrollToBottom, 100);
+    
+    return () => clearTimeout(timeoutId);
+  }, [thread.messages]); // Re-run when messages change
+
+  // Listen for user decisions on tool calls
+  useEffect(() => {
+    const handleUserDecision = (event: CustomEvent) => {
+      const { toolCall, decision, message } = event.detail;
+      
+      // Store the pending tool call for reference
+      pendingToolCallRef.current = toolCall;
+      
+      // Programmatically send the user's decision as a message
+      // We'll use a custom event to trigger the composer
+      const sendEvent = new CustomEvent('send-user-decision', {
+        detail: { message }
+      });
+      window.dispatchEvent(sendEvent);
+    };
+
+    window.addEventListener('assistant-user-decision', handleUserDecision as EventListener);
+    
+    return () => {
+      window.removeEventListener('assistant-user-decision', handleUserDecision as EventListener);
+    };
+  }, [thread]);
+
   return (
     <ThreadPrimitive.Root
-      className="bg-white/10 backdrop-blur box-border flex h-full flex-col overflow-hidden rounded-lg border border-white/20 shadow-lg"
+      className="bg-white/20 backdrop-blur box-border flex h-full flex-col overflow-hidden rounded-lg border border-white/20 shadow-lg"
       style={{
         ["--thread-max-width" as string]: "42rem",
       }}
     >
-      <ThreadPrimitive.Viewport className="flex h-full flex-col items-center overflow-y-scroll scroll-smooth bg-inherit px-4 pt-8 pb-10 scrollbar-hide">
+      <ThreadPrimitive.Viewport 
+        ref={viewportRef}
+        className="flex h-full flex-col items-center overflow-y-scroll scroll-smooth bg-inherit px-4 pt-8 pb-10 scrollbar-hide"
+      >
         <ThreadWelcome />
 
         <ThreadPrimitive.Messages
@@ -45,6 +95,17 @@ export const Thread: FC = () => {
             AssistantMessage: AssistantMessage,
           }}
         />
+
+        {/* Loading indicator when AI is generating response */}
+        <ThreadPrimitive.If running={true}>
+          <div className="flex w-full max-w-[var(--thread-max-width)] items-start gap-3 py-1">
+            <div className="flex items-center gap-2">
+              <div className="h-2 w-2 rounded-full bg-muted-foreground/50 animate-pulse"></div>
+              <div className="h-2 w-2 rounded-full bg-muted-foreground/50 animate-pulse" style={{ animationDelay: '0.2s' }}></div>
+              <div className="h-2 w-2 rounded-full bg-muted-foreground/50 animate-pulse" style={{ animationDelay: '0.4s' }}></div>
+            </div>
+          </div>
+        </ThreadPrimitive.If>
 
         <ThreadPrimitive.If empty={false}>
           <div className="min-h-8 flex-grow" />
@@ -114,13 +175,40 @@ const ThreadWelcomeSuggestions: FC = () => {
 };
 
 const Composer: FC = () => {
+  const [inputValue, setInputValue] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Listen for programmatic message sending
+  useEffect(() => {
+    const handleSendUserDecision = (event: CustomEvent) => {
+      const { message } = event.detail;
+      
+      // Set the input value programmatically
+      if (inputRef.current) {
+        inputRef.current.value = message;
+        // Trigger the send action
+        const sendButton = document.querySelector('[data-send-button]') as HTMLButtonElement;
+        if (sendButton) {
+          sendButton.click();
+        }
+      }
+    };
+
+    window.addEventListener('send-user-decision', handleSendUserDecision as EventListener);
+    
+    return () => {
+      window.removeEventListener('send-user-decision', handleSendUserDecision as EventListener);
+    };
+  }, []);
+
   return (
-    <ComposerPrimitive.Root className="focus-within:border-white/30 flex w-full flex-wrap items-end rounded-lg border border-white/20 bg-white/10 px-2.5 shadow transition-colors ease-in backdrop-blur">
+    <ComposerPrimitive.Root className="focus-within:border-white/30 focus-within:bg-white focus-within:opacity-100 flex w-full flex-wrap items-end rounded-lg border border-white/20 bg-white/10 px-2.5 shadow transition-colors ease-in backdrop-blur">
       <ComposerPrimitive.Input
+        ref={inputRef}
         rows={1}
         autoFocus
         placeholder="Write a message..."
-        className="placeholder:text-muted-foreground max-h-40 flex-grow resize-none border-none bg-transparent px-2 py-4 text-sm outline-none focus:ring-0 disabled:cursor-not-allowed"
+        className="max-h-40 flex-grow resize-none border-none bg-transparent px-2 py-4 text-sm outline-none focus:ring-0 disabled:cursor-not-allowed text-black placeholder:text-black"
       />
       <ComposerAction />
     </ComposerPrimitive.Root>
@@ -135,7 +223,8 @@ const ComposerAction: FC = () => {
           <TooltipIconButton
             tooltip="Send"
             variant="default"
-            className="my-2.5 size-8 p-2 transition-opacity ease-in"
+            className="my-2.5 size-8 p-2 transition-opacity ease-in bg-black hover:bg-gray-700"
+            data-send-button
           >
             <SendHorizontalIcon />
           </TooltipIconButton>
@@ -233,6 +322,29 @@ const AssistantMessage: FC = () => {
     }
   };
 
+  const handleUserDecision = (toolCall: any, decision: 'approved' | 'rejected') => {
+    // Send a message to the AI about the user's decision
+    const toolName = getUserFriendlyToolName(toolCall.toolName);
+    
+    let message: string;
+    if (decision === 'approved') {
+      message = `I approved the ${toolName}. The changes have been applied successfully.`;
+    } else {
+      message = `I rejected the ${toolName}. I don't want those changes applied.`;
+    }
+    
+    // Use the ThreadPrimitive to send a message
+    // This will trigger the AI to respond based on the user's decision
+    const event = new CustomEvent('assistant-user-decision', {
+      detail: {
+        toolCall,
+        decision,
+        message
+      }
+    });
+    window.dispatchEvent(event);
+  };
+
   return (
     <MessagePrimitive.Root className="relative grid w-full max-w-[var(--thread-max-width)] grid-cols-[auto_auto_1fr] grid-rows-[auto_1fr] py-4">
       <div className="text-foreground col-span-2 col-start-2 row-start-1 my-1.5 max-w-[calc(var(--thread-max-width)*0.8)] break-words leading-7">
@@ -241,14 +353,17 @@ const AssistantMessage: FC = () => {
             Text: MarkdownText,
             tools: {
               Fallback: (props: any) => (
-                <ToolResult
-                  toolCall={{
-                    toolName: props.toolName,
-                    args: props.args,
-                    result: props.result
-                  }}
-                  onApprove={props.toolName === 'updateSlideContent' ? handleApproveSlideUpdate : undefined}
-                />
+                <div className="mt-4">
+                  <ToolResult
+                    toolCall={{
+                      toolName: props.toolName,
+                      args: props.args,
+                      result: props.result
+                    }}
+                    onApprove={props.toolName === 'updateSlideContent' ? handleApproveSlideUpdate : undefined}
+                    onUserDecision={handleUserDecision}
+                  />
+                </div>
               )
             }
           }}
@@ -257,9 +372,34 @@ const AssistantMessage: FC = () => {
 
       <AssistantActionBar />
 
-      <BranchPicker className="col-start-2 row-start-2 -ml-2 mr-2" />
+      <ThreadPrimitive.If running={false}>
+        <BranchPicker className="col-start-2 row-start-2 -ml-2 mr-2" />
+      </ThreadPrimitive.If>
     </MessagePrimitive.Root>
   );
+};
+
+// Helper function to get user-friendly tool names
+const getUserFriendlyToolName = (toolName: string): string => {
+  const toolNameMap: Record<string, string> = {
+    'updateSlideImage': 'slide image update',
+    'applyTheme': 'theme application',
+    'changeSlideTemplate': 'slide template change',
+    'createSlide': 'slide creation',
+    'createSlideWithAI': 'AI-generated slide creation',
+    'deleteSlide': 'slide deletion',
+    'duplicateSlide': 'slide duplication',
+    'moveSlide': 'slide movement',
+    'getSlideContent': 'slide content viewing',
+    'updateSlideContent': 'slide content update',
+    'getSlideIdByNumber': 'slide content retrieval',
+    'getSlideById': 'slide retrieval',
+    'getAllSlides': 'slide listing',
+    'getOutline': 'outline retrieval',
+    'generateImage': 'image generation',
+  };
+  
+  return toolNameMap[toolName] || toolName;
 };
 
 const AssistantActionBar: FC = () => {
@@ -268,7 +408,7 @@ const AssistantActionBar: FC = () => {
       hideWhenRunning
       autohide="not-last"
       autohideFloat="single-branch"
-      className="text-muted-foreground data-[floating]:bg-background col-start-3 row-start-2 -ml-1 flex gap-1 data-[floating]:absolute data-[floating]:rounded-md data-[floating]:border data-[floating]:p-1 data-[floating]:shadow-sm"
+      className="text-muted-foreground col-start-3 row-start-2 -ml-1 flex gap-1 data-[floating]:absolute"
     >
       <ActionBarPrimitive.Copy asChild>
         <TooltipIconButton tooltip="Copy">
