@@ -20,12 +20,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-import { Button } from "@/components/ui/button";
 import { MarkdownText } from "@/components/assistant-ui/markdown-text";
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
-import { Avatar } from "@/components/ui/avatar";
-import { AvatarFallback } from "@radix-ui/react-avatar";
 import { ToolResult } from "@/components/assistant-ui/tool-result";
+import { CircleStopIcon, XIcon } from "./icons";
+import React from "react";
 
 export const Thread: FC = () => {
   return (
@@ -205,6 +204,9 @@ const EditComposer: FC = () => {
 };
 
 const AssistantMessage: FC = () => {
+  // Ref that becomes true after we encounter the first tool call that requires approval
+  const hideTextAfterToolRef = React.useRef(false);
+
   const handleApproveSlideUpdate = async (toolCall: any) => {
     try {
       // Commenting out database write for testing UI-only updates
@@ -238,19 +240,35 @@ const AssistantMessage: FC = () => {
       <div className="text-foreground col-span-2 col-start-2 row-start-1 my-1.5 max-w-[calc(var(--thread-max-width)*0.8)] break-words leading-7">
         <MessagePrimitive.Content
           components={{
-            Text: MarkdownText,
+            // Custom Text renderer that hides text that appears after a tool call requiring approval
+            Text: (textProps: any) => {
+              if (hideTextAfterToolRef.current) {
+                return null;
+              }
+              return <MarkdownText {...textProps} />;
+            },
             tools: {
-              Fallback: (props: any) => (
-                <ToolResult
-                  toolCall={{
-                    toolName: props.toolName,
-                    args: props.args,
-                    result: props.result
-                  }}
-                  onApprove={props.toolName === 'updateSlideContent' ? handleApproveSlideUpdate : undefined}
-                />
-              )
-            }
+              Fallback: (props: any) => {
+                // If this tool call requires approval, set the flag so subsequent text is hidden
+                if (props.result?.requiresApproval) {
+                  hideTextAfterToolRef.current = true;
+                }
+                return (
+                  <ToolResult
+                    toolCall={{
+                      toolName: props.toolName,
+                      args: props.args,
+                      result: props.result,
+                    }}
+                    onApprove={
+                      props.toolName === 'updateSlideContent'
+                        ? handleApproveSlideUpdate
+                        : undefined
+                    }
+                  />
+                );
+              },
+            },
           }}
         />
       </div>
@@ -318,43 +336,3 @@ const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
     </BranchPickerPrimitive.Root>
   );
 };
-
-// a square icon with a circle in the middle
-const CircleStopIcon = () => {
-  return (
-    <svg
-      width="1em"
-      height="1em"
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2ZM0 12C0 5.37258 5.37258 0 12 0C18.6274 0 24 5.37258 24 12C24 18.6274 18.6274 24 12 24C5.37258 24 0 18.6274 0 12Z"
-        fill="currentColor"
-      />
-      <path
-        d="M12 6C8.68629 6 6 8.68629 6 12C6 15.3137 8.68629 18 12 18C15.3137 18 18 15.3137 18 12C18 8.68629 15.3137 6 12 6Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-};
-
-const XIcon = () => (
-  <svg
-    width="1em"
-    height="1em"
-    viewBox="0 0 24 24"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-  >
-    <path
-      d="M18 6L6 18M6 6l12 12"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
