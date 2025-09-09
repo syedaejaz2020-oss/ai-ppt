@@ -1,8 +1,7 @@
 "use client";
 
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
-import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
-import { useCreditErrorHandler } from '@/hooks/use-credit-error-handler';
+import { useChatRuntime, AssistantChatTransport } from "@assistant-ui/react-ai-sdk";
 
 interface BrainstormingRuntimeProviderProps {
   children: React.ReactNode;
@@ -15,23 +14,20 @@ export function BrainstormingRuntimeProvider({
   sessionId,
   activeMCPTools = []
 }: BrainstormingRuntimeProviderProps) {
-  const { handleApiResponse } = useCreditErrorHandler();
-  
   const runtime = useChatRuntime({
-    api: "/api/brainstorming/chat",
-    body: {
-      context: {
-        sessionId,
-        activeMCPTools
+    transport: new AssistantChatTransport({
+      api: "/api/brainstorming/chat",
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      credentials: 'include',
+      body: {
+        context: {
+          sessionId,
+          activeMCPTools
+        }
       }
-    },
-    onResponse: async (response) => {
-      // Handle 402 errors (insufficient credits)
-      if (response.status === 402) {
-        await handleApiResponse(response);
-        return;
-      }
-    }
+    }),
   });
 
   return (
